@@ -581,7 +581,9 @@ window.ASSO={$,$$,use,esc,toast,burst,midOf,tilt,seg,store,copy,openModal,closeM
     const k = label + '|' + n;
     if (!feedCache[k]) {
       const u = '/feeds/posts/default' + (label ? '/-/' + encodeURIComponent(label) : '') + '?alt=json&max-results=' + (n + 1);
-      feedCache[k] = fetch(u).then(r => { if (!r.ok) throw 0; return r.json(); }).then(j => (j.feed.entry || []).map(e => {
+      // الرئيسية بتبدأ طلب خلاصة السلايدر من الـ head (ASSO_PRE)، فبناخد نفس الطلب بدل ما نطلبه تاني
+      const pre = (window.ASSO_PRE || {})[u];
+      feedCache[k] = (pre || fetch(u).then(r => { if (!r.ok) throw 0; return r.json(); })).then(j => (j.feed.entry || []).map(e => {
         const link = (e.link || []).find(l => l.rel === 'alternate') || {};
         const html = (e.content || e.summary || {}).$t || '';
         // ترتيب الـ attributes ممكن يتغيّر لما بلوجر يحفظ البوست، فبندوّر على الكلاس بس
@@ -589,7 +591,7 @@ window.ASSO={$,$$,use,esc,toast,burst,midOf,tilt,seg,store,copy,openModal,closeM
         // المواضيع القديمة مفيهاش كارت: فيديو يوتيوب اللي جوه الموضوع هو فيديو الموضوع
         if (!c.yt) { const v = html.match(/youtube(?:-nocookie)?\.com\/embed\/([\w-]{6,})/); if (v) c.yt = v[1]; }
         let img = c.img || (e.media$thumbnail || {}).url || '';
-        if (/blogger\.googleusercontent|bp\.blogspot/.test(img)) img = img.replace(/\/s\d+(-c)?\//, '/w640-h360-p-k-no-nu-rw/').replace(/^http:/, 'https:'); // -rw: بلوجر بيبعتها WebP (أصغر بحوالي الربع)
+        if (/blogger\.googleusercontent|bp\.blogspot/.test(img)) img = img.replace(/\/s\d+(-c)?\//, '/w640-h360-p-k-no-nu-rj-l85/').replace(/^http:/, 'https:'); // -rj-l85: JPEG جودة 85. صور المدونة أغلبها PNG، والـ WebP (-rw) بتاع بلوجر بيطلع من غير ضغط، فالـ JPEG أصغر بأكتر من النص بنفس الشكل
         // موضوع صورته فيديو يوتيوب: بلوجر بيدّي الصورة الصغيرة (120×90)، فبناخد الأكبر
         img = img.replace(/^https?:\/\/(?:img\.youtube\.com|i\d?\.ytimg\.com)\/vi\/([\w-]+)\/\w*default\.jpg/, 'https://i.ytimg.com/vi/$1/hqdefault.jpg');
         return { t: e.title.$t, u: link.href, d: e.published.$t, labels: canon((e.category || []).map(c => c.term)), img, card: c, ex: c.sum ? '' : excerpt(html) };
@@ -756,7 +758,7 @@ window.ASSO={$,$$,use,esc,toast,burst,midOf,tilt,seg,store,copy,openModal,closeM
   const SS = [160, 320, 480, 640];
   const img = (p, w = 640, h = 360, sz = '', pri = false) => {
     if (!p.img) return '';
-    const set = sz && /\/w640-h360-p-k-no-nu-rw\//.test(p.img) ? ` srcset="${SS.map(x => esc(p.img.replace('/w640-h360-', `/w${x}-h${x * 9 / 16}-`)) + ` ${x}w`).join(', ')}" sizes="${sz}"` : '';
+    const set = sz && /\/w640-h360-p-k-no-nu-rj-l85\//.test(p.img) ? ` srcset="${SS.map(x => esc(p.img.replace('/w640-h360-', `/w${x}-h${x * 9 / 16}-`)) + ` ${x}w`).join(', ')}" sizes="${sz}"` : '';
     return `<img src="${esc(p.img)}"${set} alt="" ${pri ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" width="${w}" height="${h}">`;
   };
   const OSN = { win: 'Windows', mac: 'macOS', linux: 'Linux', android: 'Android', ios: 'iOS' };
@@ -1100,13 +1102,33 @@ window.ASSO={$,$$,use,esc,toast,burst,midOf,tilt,seg,store,copy,openModal,closeM
     vids.innerHTML = V.map((p, i) => `<a class="vid cut" href="${yt(p)}" target="_blank" rel="noopener" style="--vc:${VCOL[i]}"${tip('فيديو من القناة', pk(['شوفه كامل على القناة', 'اتفرج واكتبلنا رأيك في الكومنتات', 'فيه تفاصيل بالصوت والصورة مش مكتوبة هنا', 'افتحه، وماتنساش تعمل لايك'], i))}><div class="thumb"><img src="https://i.ytimg.com/vi/${encodeURIComponent(p.card.yt)}/hqdefault.jpg" alt="" loading="lazy" decoding="async" width="480" height="360"><span class="play" aria-hidden="true">${use('i-play')}</span><span class="vbar"></span></div><h3>${esc(p.t)}</h3></a>`).join('');
     done(vids);
   });
-  const fmtN = (v, plus) => (plus ? '+' : '') + (v >= 1e6 ? (v / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : Math.round(v / 1e3) + 'K');
+  const fmtN = (v, plus) => (plus ? '+' : '') + (v >= 1e6 ? (v / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : v >= 1e3 ? Math.round(v / 1e3) + 'K' : String(Math.round(v)));
   const cio = new IntersectionObserver(es => es.forEach(e => {
     if (!e.isIntersecting) return; cio.unobserve(e.target); const b = e.target, to = +b.dataset.count, pl = b.hasAttribute('data-plus');
     if (RM) return; const t0 = performance.now(), D = 1600;
     const step = t => { const p = Math.min(1, (t - t0) / D), v = to * (1 - Math.pow(1 - p, 3)); b.textContent = fmtN(Math.max(v, 1000), pl); if (p < 1) requestAnimationFrame(step); else b.textContent = fmtN(to, pl); }; requestAnimationFrame(step);
   }), { threshold: .6 });
   $$('[data-count]').forEach(b => cio.observe(b));
+  // أرقام المتابعين بتتعدّل من أداة النشر: صفحة اسمها asso-config على المدونة، فيها JSON في #asso-cfg.
+  // لو الصفحة مش موجودة أو فيها مشكلة، الأرقام اللي في القالب بتفضل زي ما هي.
+  const stBox = $('#channel .stats'), SICO = { facebook: 'i-fb', tiktok: 'i-tt', youtube: 'i-yt', instagram: 'i-ig', x: 'i-xs', threads: 'i-th', telegram: 'i-tg', snapchat: 'i-sc', whatsapp: 'i-wa', kick: 'i-kick', twitch: 'i-twitch', linkedin: 'i-in' };
+  if (stBox) {
+    const so = new IntersectionObserver(es => {
+      if (!es[0].isIntersecting) return; so.disconnect();
+      fetch('/feeds/pages/default?alt=json&max-results=100').then(r => r.json()).then(j => {
+        const e = (j.feed.entry || []).find(x => x.title.$t === 'asso-config'); if (!e) return;
+        const el = new DOMParser().parseFromString(e.content.$t, 'text/html').querySelector('#asso-cfg'); if (!el) return;
+        const Ls = (JSON.parse(el.textContent).platforms || []).filter(x => x.show !== false && +x.count > 0); if (!Ls.length) return;
+        const tot = Ls.reduce((s, x) => s + +x.count, 0), col = c => /^#[0-9a-f]{3,8}$/i.test(c || '') ? c : '#6CF4F8';
+        stBox.innerHTML = `<div class="stat total" style="--sc:var(--cyan)">${use('i-star')}<div><b data-count="${tot}" data-plus>${fmtN(tot, 1)}</b><small>متابع على كل المنصات</small></div></div>` + Ls.map(x => {
+          const a = /^https:\/\//.test(x.url || '');
+          return `<${a ? 'a' : 'div'} class="stat"${a ? ` href="${esc(x.url)}" target="_blank" rel="noopener"` : ''} style="--sc:${col(x.color)}">${use(SICO[x.key] || 'i-star')}<div><b data-count="${+x.count}">${fmtN(+x.count)}</b><small>${esc(x.name || '')}</small></div></${a ? 'a' : 'div'}>`;
+        }).join('');
+        $$('[data-count]', stBox).forEach(b => cio.observe(b));
+      }).catch(() => {});
+    }, { rootMargin: '900px' });
+    so.observe(stBox);
+  }
 
   /* ---------- القسم الحالي في القائمة والدوك + ألوان الخلفية ---------- */
   const AUR = { top: ['#6CF4F8', '#A78BFA', '#F472B6'], cats: ['#6CF4F8', '#F472B6', '#FFB020'], news: ['#2FE0C4', '#38BDF8', '#A78BFA'], phones: ['#7FA6FF', '#E879F9', '#6CF4F8'], reviews: ['#FF8A3D', '#FFB020', '#F472B6'], howto: ['#FFB020', '#F472B6', '#E879F9'], downloads: ['#6CF4F8', '#A78BFA', '#2FE0C4'], games: ['#4ADE80', '#FACC15', '#2FE0C4'], 'asso-games': ['#A3E635', '#6CF4F8', '#F472B6'], 'asso-apps': ['#818CF8', '#6CF4F8', '#FB7185'], channel: ['#FF2E4D', '#F472B6', '#6CF4F8'] };

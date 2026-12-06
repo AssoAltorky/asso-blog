@@ -1228,6 +1228,7 @@ button.zoom{display:block;width:100%;cursor:zoom-in}
 .breakdown .bar label{cursor:pointer}
 .score-bar{position:fixed;top:var(--hdr);inset-inline:0;z-index:68;background:rgba(7,14,23,.97);border-bottom:1px solid var(--line);translate:0 -110%;transition:translate .4s var(--ease-out),top .35s var(--ease-out)}
 .score-bar.show{translate:0 0}
+body:has(.score-bar.show) .aside{top:calc(var(--hdr) + 70px);max-height:calc(100vh - var(--hdr) - 86px)}
 .hdr.hide~.score-bar{top:0}
 .score-bar .wrap{display:flex;align-items:center;gap:14px;height:54px}
 .score-bar b{font-family:var(--f-head);font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
@@ -1597,7 +1598,7 @@ h2.st-h::before{content:"";width:18px;height:18px;flex:none;background:linear-gr
 .thumb>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .ba .side img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .ba .side span{position:relative}
-.ba .side.a span{justify-self:start;align-self:end;margin:12px}.ba .side.b span{justify-self:end;align-self:end;margin:12px}
+.ba .side.a span{justify-self:end;align-self:end;margin:12px}.ba .side.b span{justify-self:start;align-self:end;margin:12px}
 img.app-ico{object-fit:cover;background:var(--panel)}
 .ph-hero .art .ph-shot{position:relative;z-index:1;width:auto;max-width:100%;max-height:360px;height:auto;object-fit:contain;filter:drop-shadow(0 24px 40px rgba(0,0,0,.55)) drop-shadow(0 0 30px color-mix(in srgb,var(--sc) 30%,transparent))}
 #lb .ph-img.has{display:block;aspect-ratio:auto;background:none}
