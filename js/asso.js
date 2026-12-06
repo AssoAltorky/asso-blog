@@ -589,7 +589,7 @@ window.ASSO={$,$$,use,esc,toast,burst,midOf,tilt,seg,store,copy,openModal,closeM
         // المواضيع القديمة مفيهاش كارت: فيديو يوتيوب اللي جوه الموضوع هو فيديو الموضوع
         if (!c.yt) { const v = html.match(/youtube(?:-nocookie)?\.com\/embed\/([\w-]{6,})/); if (v) c.yt = v[1]; }
         let img = c.img || (e.media$thumbnail || {}).url || '';
-        if (/blogger\.googleusercontent|bp\.blogspot/.test(img)) img = img.replace(/\/s\d+(-c)?\//, '/w640-h360-p-k-no-nu/').replace(/^http:/, 'https:');
+        if (/blogger\.googleusercontent|bp\.blogspot/.test(img)) img = img.replace(/\/s\d+(-c)?\//, '/w640-h360-p-k-no-nu-rw/').replace(/^http:/, 'https:'); // -rw: بلوجر بيبعتها WebP (أصغر بحوالي الربع)
         // موضوع صورته فيديو يوتيوب: بلوجر بيدّي الصورة الصغيرة (120×90)، فبناخد الأكبر
         img = img.replace(/^https?:\/\/(?:img\.youtube\.com|i\d?\.ytimg\.com)\/vi\/([\w-]+)\/\w*default\.jpg/, 'https://i.ytimg.com/vi/$1/hqdefault.jpg');
         return { t: e.title.$t, u: link.href, d: e.published.$t, labels: canon((e.category || []).map(c => c.term)), img, card: c, ex: c.sum ? '' : excerpt(html) };
@@ -751,7 +751,14 @@ window.ASSO={$,$$,use,esc,toast,burst,midOf,tilt,seg,store,copy,openModal,closeM
   const fmt = iso => { try { return new Date(iso).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) { return ''; } };
   const lbl = k => HOME + 'search/label/' + encodeURIComponent(k);
   const yt = p => p.card.yt ? 'https://www.youtube.com/watch?v=' + encodeURIComponent(p.card.yt) : '';
-  const img = (p, w = 640, h = 360) => p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy" decoding="async" width="${w}" height="${h}">` : '';
+  // صور بلوجر بتيجي بمقاس 640 (kit.js)، فبنضيف مقاسات أصغر والمتصفح يختار على قد المكان (sz = عرضها الحقيقي على الشاشة)
+  // pri: صورة أول شريحة هي أكبر حاجة بتترسم (LCP)، فبتحمّل على طول ومن غير lazy
+  const SS = [160, 320, 480, 640];
+  const img = (p, w = 640, h = 360, sz = '', pri = false) => {
+    if (!p.img) return '';
+    const set = sz && /\/w640-h360-p-k-no-nu-rw\//.test(p.img) ? ` srcset="${SS.map(x => esc(p.img.replace('/w640-h360-', `/w${x}-h${x * 9 / 16}-`)) + ` ${x}w`).join(', ')}" sizes="${sz}"` : '';
+    return `<img src="${esc(p.img)}"${set} alt="" ${pri ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" width="${w}" height="${h}">`;
+  };
   const OSN = { win: 'Windows', mac: 'macOS', linux: 'Linux', android: 'Android', ios: 'iOS' };
   const pk = (a, i) => a[i % a.length];
   const tip = (t, s) => ` data-tip="${esc(String(t).replace(/\|/g, '-'))}|${esc(s)}"`;
@@ -776,8 +783,8 @@ window.ASSO={$,$$,use,esc,toast,burst,midOf,tilt,seg,store,copy,openModal,closeM
   /* ---------- السلايدر ---------- */
   const fanSvg = `<svg viewBox="0 0 380 170"><path class="rgb" d="M14 30 L30 14 H366 V140 L350 156 H14 Z" fill="#111a27" stroke-width="2"/>${[110, 260].map(x => `<g transform="translate(${x} 85)"><circle r="56" fill="#070c13" stroke="#A78BFA" stroke-opacity=".5"/><g class="fan" fill="#2a3346">${[0, 60, 120, 180, 240, 300].map(a => `<use href="#bl" transform="rotate(${a})"/>`).join('')}</g><circle r="12" fill="#A78BFA"/></g>`).join('')}<path class="rgb" d="M40 30 H120" stroke-width="3"/></svg>`;
   const LOGO = ($('.brand img') || {}).src || '';
-  const art = p => {
-    if (p.img) return `<div class="s-img cut">${img(p, 640, 360)}</div>`;
+  const art = (p, first) => {
+    if (p.img) return `<div class="s-img cut">${img(p, 640, 360, '(max-width:980px) 84vw, 370px', first)}</div>`;
     const t = topic(p);
     if (t === 'mobile') return `<div class="float" style="position:relative;display:grid;place-items:center"><div class="phone" style="--ac:#7FA6FF"></div><div class="phone b" style="--ac:#F472B6"></div></div>`;
     if (t === 'hardware') return `<div class="gpu float">${fanSvg}</div>`;
@@ -796,7 +803,7 @@ window.ASSO={$,$$,use,esc,toast,burst,midOf,tilt,seg,store,copy,openModal,closeM
   <div class="txt"><span class="tag" style="--tc:${welcome ? 'var(--cyan)' : t.c}">${welcome ? 'عرب تكنو' : t.n}</span><h2${p.t.length > 60 ? ' class="long"' : ''}><a href="${esc(p.u)}"${ti}${welcome ? ' target="_blank" rel="noopener"' : ''}>${esc(p.t)}</a></h2><p>${esc(sum(p))}</p>
   ${chips.length ? `<div class="meta">${chips.map(x => `<span class="chip">${esc(x)}</span>`).join('')}</div>` : ''}
   <div class="acts">${welcome ? `<a class="btn yt" href="https://www.youtube.com/@3rabtechno?sub_confirmation=1" target="_blank" rel="noopener">${use('i-yt')}اشترك في القناة</a>` : `<a class="btn" href="${esc(p.u)}"${ti}>اقرا الموضوع</a>${v ? `<a class="btn ghost" href="${v}" target="_blank" rel="noopener" style="--sc:${ac}"${ti}>${use('i-play')}شوف الفيديو</a>` : ''}<button class="bm" data-bm="${esc(p.u)}" data-bt="${esc(p.t)}" data-bh="${esc(p.u)}" aria-pressed="false" aria-label="احفظ الموضوع"${ti}>${use('i-bm')}</button>`}</div></div>
-  <div class="art" style="--ac:${ac}" aria-hidden="true"><span class="ring-deco"></span><div class="tilt${!welcome && p.img ? ' has-img' : ''}">${welcome ? `<div class="asso-art float"><img src="${esc(LOGO)}" alt="" width="240" height="44"><svg class="ico"><use href="#i-yt"/></svg></div>` : art(p)}</div></div></div>`;
+  <div class="art" style="--ac:${ac}" aria-hidden="true"><span class="ring-deco"></span><div class="tilt${!welcome && p.img ? ' has-img' : ''}">${welcome ? `<div class="asso-art float"><img src="${esc(LOGO)}" alt="" width="240" height="44"><svg class="ico"><use href="#i-yt"/></svg></div>` : art(p, !i)}</div></div></div>`;
     }).join('');
     const ACS = S.map(p => lab(topic(p)).c);
     $('#dots').innerHTML = S.length > 1 ? S.map((p, i) => `<button aria-label="الشريحة ${i + 1}" aria-current="${!i}" style="--dc:${ACS[i]}" data-tip="الشريحة ${i + 1}|الخط اللي في نص الإطار بيعدّ لحد الشريحة الجاية"><i></i></button>`).join('') : '';
@@ -1021,7 +1028,7 @@ window.ASSO={$,$$,use,esc,toast,burst,midOf,tilt,seg,store,copy,openModal,closeM
       stp = Math.max(0, Math.min(H.length - 1, n)); const p = H[stp], c = C[stp % 4];
       btns.forEach((b, i) => { b.setAttribute('aria-selected', i === stp); b.tabIndex = i === stp ? 0 : -1; });
       panel.style.setProperty('--stc', c); panel.setAttribute('aria-labelledby', 'stb-' + stp);
-      si.innerHTML = `<div class="step-vis" aria-hidden="true">${p.img ? `<div class="st-img cut">${img(p)}</div>` : `<svg class="ico"><use href="#${lab(topic(p)).i}"/></svg>`}<span class="big-n">0${stp + 1}</span></div>
+      si.innerHTML = `<div class="step-vis" aria-hidden="true">${p.img ? `<div class="st-img cut">${img(p, 640, 360, '190px')}</div>` : `<svg class="ico"><use href="#${lab(topic(p)).i}"/></svg>`}<span class="big-n">0${stp + 1}</span></div>
    <div class="step-txt"><span class="tag" style="--tc:${c}">شرح ${stp + 1} من ${H.length}</span><h3>${esc(p.t)}</h3><p>${esc(sum(p))}</p><div class="acts" style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn sm" href="${esc(p.u)}" style="--sc:${c}">ابدأ الشرح</a>${yt(p) ? `<a class="btn ghost sm" href="${yt(p)}" target="_blank" rel="noopener" style="--sc:${c}">${use('i-play')}شوفه بالفيديو</a>` : ''}</div></div>`;
       si.classList.remove('swapin'); void si.offsetWidth; si.classList.add('swapin');
       $('#step-bar').style.width = ((stp + 1) / H.length * 100) + '%';
@@ -1278,7 +1285,7 @@ window.ASSO={$,$$,use,esc,toast,burst,midOf,tilt,seg,store,copy,openModal,closeM
     // الأرقام وسجل التطوير: من مواضيع أسوو الحقيقية
     Promise.all([A.feed('asso-games', 30), A.feed('asso-apps', 30)]).then(([g, a]) => {
       if (!g.length && !a.length) { const rb = $('meta[name="robots"]'); if (rb) rb.setAttribute('content', 'noindex,follow'); }
-      const st = $('.hub-stats b'); if (st.length >= 3) { st[0].textContent = g.length; st[1].textContent = a.length; st[2].textContent = g.length + a.length; }
+      const st = $$('.hub-stats b'); if (st.length >= 3) { st[0].textContent = g.length; st[1].textContent = a.length; st[2].textContent = g.length + a.length; }
       const all = g.map(p => [p, 'لعبة', '#A3E635']).concat(a.map(p => [p, 'برنامج', '#818CF8'])).sort((x, y) => new Date(y[0].d) - new Date(x[0].d));
       const tl = $('#asso-log');
       if (tl) tl.innerHTML = all.length ? all.map(([p, k, c]) => `<li style="--tc:${c}"><span class="dotm">${use('i-flag')}</span><div class="tl-c cut"><small>${fmt(p.d)} · ${k}</small><h3><a href="${esc(p.u)}">${esc(p.t)}</a></h3>${p.card.sum ? `<p>${esc(p.card.sum)}</p>` : ''}</div></li>`).join('')
