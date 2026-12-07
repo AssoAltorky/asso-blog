@@ -772,13 +772,60 @@ window.ASSO={$,$$,use,esc,toast,burst,midOf,tilt,seg,store,copy,openModal,closeM
   const dock = $('#dock');
   if (dock) dock.innerHTML = DOCK.map(([id, n, c]) => `<a href="#${id}" data-spy="${id}" style="--dc:${c}" aria-label="${n}" data-tip="${n}|نُط على القسم ده"><i></i><span aria-hidden="true">${n}</span></a>`).join('');
 
-  /* ---------- شريط الأخبار ---------- */
+  /* ---------- إعدادات أداة النشر (صفحة asso-config على المدونة، JSON جوه #asso-cfg) ----------
+     فيها: أرقام المتابعين، وشكل الرئيسية (ترتيب الأقسام وإخفاؤها، وإعلانات مثبّتة في شريط الأخبار).
+     آخر نسخة بتتحفظ في المتصفح (asso-cfg) وبتتطبّق على طول، والجديدة بتتجاب بعد ما الصفحة تخلص تحميل.
+     لو الصفحة مش موجودة أو فيها مشكلة، الرئيسية بتفضل بالشكل اللي في القالب. */
+  const SECS = ['asso-games', 'asso-apps', 'resume', 'cats', 'news', 'phones', 'reviews', 'howto', 'downloads', 'games', 'channel'];
+  const isHome = !!$('#main #cats');
+  let cfgP = null, lastLay = '', preview = false;
+  const getCfg = () => cfgP || (cfgP = fetch('/feeds/pages/default?alt=json&max-results=100').then(r => r.json()).then(j => {
+    const e = (j.feed.entry || []).find(x => x.title.$t === 'asso-config'); if (!e) return null;
+    const el = new DOMParser().parseFromString(e.content.$t, 'text/html').querySelector('#asso-cfg'); if (!el) return null;
+    const c = JSON.parse(el.textContent);
+    try { localStorage.setItem('asso-cfg', JSON.stringify({ layout: c.layout || null })); } catch (x) {}
+    return c;
+  }).catch(() => null));
+
+  /* ---------- شريط الأخبار (والإعلانات المثبّتة من الأداة في أوله) ---------- */
   const tk = $('#tk');
-  if (tk) A.feed('', 8).then(list => {
-    if (!list.length) { $('#ticker').hidden = true; return; }
-    const items = list.map(p => `<a href="${esc(p.u)}" style="--tc:${lab(topic(p)).c}">${esc(p.t)}</a>`).join('');
+  let tkFeed = null, tkPins = [];
+  const drawTk = () => {
+    if (!tk || !tkFeed) return;
+    const items = tkPins.map(x => `<a${/^https:\/\//.test(x.u || '') ? ` href="${esc(x.u)}"` : ''} class="pin" style="--tc:#FF2E4D;color:var(--text);font-weight:600">${esc(x.t)}</a>`).join('') + tkFeed.map(p => `<a href="${esc(p.u)}" style="--tc:${lab(topic(p)).c}">${esc(p.t)}</a>`).join('');
+    $('#ticker').hidden = !items; if (!items) return;
     tk.innerHTML = items + items.replace(/<a /g, '<a aria-hidden="true" tabindex="-1" ');
-  });
+  };
+  if (tk) A.feed('', 8).then(list => { tkFeed = list; drawTk(); });
+
+  // ترتيب الأقسام بيتبدّل في أماكنها نفسها (الإعلانات بتفضل مكانها)، والمستخبي بيستخبى هو ولينكه في الدوك
+  const applyLayout = lay => {
+    if (!isHome) return;
+    lay = lay && typeof lay === 'object' ? lay : {};
+    const key = JSON.stringify(lay); if (key === lastLay) return; lastLay = key;
+    const els = SECS.map(id => document.getElementById(id)).filter(Boolean);
+    // "آخر المواضيع" جوه ويدجت Blog1 بتاع بلوجر، فاللي بيتحرّك هو الصندوق الكبير اللي جوه #main على طول
+    const unit = el => { let u = el; while (u.parentElement && u.parentElement.id !== 'main') u = u.parentElement; return u.parentElement ? u : el; };
+    const want = (Array.isArray(lay.order) ? lay.order : []).filter((id, i, a) => SECS.includes(id) && a.indexOf(id) === i).map(id => document.getElementById(id)).filter(Boolean);
+    els.forEach(el => { if (!want.includes(el)) want.push(el); });
+    const U = new Map(els.map(el => [el, unit(el)])); // قبل ما حاجة تتشال من مكانها
+    const marks = [...U.values()].sort((a, b) => a.compareDocumentPosition(b) & 4 ? -1 : 1).map(u => { const m = document.createComment(''); u.replaceWith(m); return m; });
+    marks.forEach((m, i) => m.replaceWith(U.get(want[i])));
+    const off = new Set(Array.isArray(lay.hide) ? lay.hide : []);
+    els.forEach(el => { if (off.has(el.id)) el.style.setProperty('display', 'none', 'important'); else el.style.removeProperty('display'); });
+    if (dock) want.forEach(el => { const a = $(`a[data-spy="${el.id}"]`, dock); if (a) { dock.append(a); a.style.display = off.has(el.id) ? 'none' : ''; } });
+    tkPins = (Array.isArray(lay.ticker) ? lay.ticker : []).filter(x => x && x.t).slice(0, 3); drawTk();
+  };
+  if (isHome) {
+    try { const c = JSON.parse(localStorage.getItem('asso-cfg') || 'null'); if (c && c.layout) applyLayout(c.layout); } catch (e) {}
+    const fresh = () => getCfg().then(c => { if (c && !preview) applyLayout(c.layout); });
+    if (document.readyState === 'complete') setTimeout(fresh, 300); else addEventListener('load', () => setTimeout(fresh, 300));
+    // معاينة "شكل المدونة" في أداة النشر: الأداة (على الجهاز بس) بتبعت الشكل وإنت بتعدّل، ومفيش حاجة بتتحفظ
+    if (window.parent !== window) {
+      addEventListener('message', e => { if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(e.origin) || !e.data || !e.data.assoLayout) return; preview = true; applyLayout(e.data.assoLayout); });
+      window.parent.postMessage({ assoReady: 1 }, '*');
+    }
+  }
   const tkp = $('#tkp');
   if (tkp) tkp.onclick = function () { const p = $('#ticker').classList.toggle('paused'); this.setAttribute('aria-pressed', p); this.setAttribute('aria-label', p ? 'تشغيل شريط الأخبار' : 'إيقاف شريط الأخبار'); $('use', this).setAttribute('href', p ? '#i-play' : '#i-pause'); };
 
@@ -1115,10 +1162,8 @@ window.ASSO={$,$$,use,esc,toast,burst,midOf,tilt,seg,store,copy,openModal,closeM
   if (stBox) {
     const so = new IntersectionObserver(es => {
       if (!es[0].isIntersecting) return; so.disconnect();
-      fetch('/feeds/pages/default?alt=json&max-results=100').then(r => r.json()).then(j => {
-        const e = (j.feed.entry || []).find(x => x.title.$t === 'asso-config'); if (!e) return;
-        const el = new DOMParser().parseFromString(e.content.$t, 'text/html').querySelector('#asso-cfg'); if (!el) return;
-        const Ls = (JSON.parse(el.textContent).platforms || []).filter(x => x.show !== false && +x.count > 0); if (!Ls.length) return;
+      getCfg().then(c => {
+        const Ls = ((c && c.platforms) || []).filter(x => x.show !== false && +x.count > 0); if (!Ls.length) return;
         const tot = Ls.reduce((s, x) => s + +x.count, 0), col = c => /^#[0-9a-f]{3,8}$/i.test(c || '') ? c : '#6CF4F8';
         stBox.innerHTML = `<div class="stat total" style="--sc:var(--cyan)">${use('i-star')}<div><b data-count="${tot}" data-plus>${fmtN(tot, 1)}</b><small>متابع على كل المنصات</small></div></div>` + Ls.map(x => {
           const a = /^https:\/\//.test(x.url || '');
